@@ -183,6 +183,9 @@
   <!-- BOX SCORE -->
   <div id="tab-box" class="hidden flex flex-col gap-4"></div>
 
+  <!-- CONEXIONES -->
+  <div id="tab-conn" class="hidden flex flex-col gap-4"></div>
+
   <!-- EQUIPOS -->
   <div id="tab-teams" class="hidden flex flex-col gap-4"></div>
 
@@ -248,6 +251,7 @@
       <label class="block text-xs font-semibold text-slate-300 mb-1">Resultado — <span id="modal-zone"></span></label>
       <div class="grid grid-cols-2 gap-2" id="shot-result-options"></div>
     </div>
+    <div id="ast-box" class="hidden"><label class="block text-xs font-semibold text-slate-300 mb-1">Asistió:</label><div id="ast-options" class="grid grid-cols-3 gap-1.5"></div></div>
     <div>
       <label class="block text-xs font-semibold text-slate-300 mb-1">Momento de la Ofensiva:</label>
       <div class="grid grid-cols-2 gap-2" id="phase-options"></div>
@@ -382,7 +386,7 @@ function renderQuarterBtns() {
   const h = half(S.quarter);
   $('half-indicator').innerText = h === 'H1' ? '1° Tiempo (2 T.M.)' : h === 'H2' ? '2° Tiempo (3 T.M.)' : 'Prórroga (1 T.M.)';
 }
-const TABS = [['court', 'fa-basketball', 'Cancha'], ['analytics', 'fa-chart-pie', 'Analítica'], ['history', 'fa-list-ol', 'Historial'], ['box', 'fa-table', 'Box Score'], ['teams', 'fa-people-group', 'Equipos'], ['games', 'fa-floppy-disk', 'Partidos']];
+const TABS = [['court', 'fa-basketball', 'Cancha'], ['analytics', 'fa-chart-pie', 'Analítica'], ['history', 'fa-list-ol', 'Historial'], ['box', 'fa-table', 'Box Score'], ['conn', 'fa-diagram-project', 'Conexiones'], ['teams', 'fa-people-group', 'Equipos'], ['games', 'fa-floppy-disk', 'Partidos']];
 function switchTab(t) {
   currentTab = t;
   TABS.forEach(([id]) => $('tab-' + id).classList.toggle('hidden', id !== t));
@@ -390,6 +394,7 @@ function switchTab(t) {
   if (t === 'games') renderGames();
   if (t === 'box') renderBox();
   if (t === 'teams') renderTeams();
+  if (t === 'conn') renderConn();
 }
 
 // ---------- Plantilla ----------
@@ -469,7 +474,7 @@ function handleCourtClick(ev) {
   // Coordenadas en unidades del SVG (500x470); la línea de 3 coincide con la dibujada
   const sx = x * 5, sy = y * 4.7;
   const is3 = sy <= 90 ? (sx < 30 || sx > 470) : Math.hypot(sx - 250, sy - 90) > 220;
-  tempShot = { team, x: x.toFixed(1), y: y.toFixed(1), result: is3 ? 'MADE_3' : 'MADE_2', points: is3 ? 3 : 2, zone: is3 ? 3 : 2, isMade: true, phase: team === 'them' ? (S.rivalPhase || 'Early Set') : 'Early Set', ftMade: 0, ftMissed: 0 };
+  tempShot = { team, ast: null, x: x.toFixed(1), y: y.toFixed(1), result: is3 ? 'MADE_3' : 'MADE_2', points: is3 ? 3 : 2, zone: is3 ? 3 : 2, isMade: true, phase: team === 'them' ? (S.rivalPhase || 'Early Set') : 'Early Set', ftMade: 0, ftMissed: 0 };
   populatePlayerSelect();
   renderShotModal();
   $('shot-modal').classList.remove('hidden');
@@ -481,8 +486,19 @@ function renderShotModal() {
   selectShotResult((tempShot.isMade ? 'MADE_' : 'MISS_') + tempShot.zone); selectPhase(tempShot.phase); updateModalFT();
 }
 function flipZone() { tempShot.zone = tempShot.zone === 3 ? 2 : 3; renderShotModal(); }
+function renderAssist() {
+  const box = $('ast-box'), us = tempShot.team === 'us';
+  if (!tempShot.isMade) { tempShot.ast = null; box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const list = us ? S.players : S.rPlayers, shooter = us ? S.selected : S.rSelected;
+  $('ast-options').innerHTML = (us ? S.onCourt : S.rOnCourt).filter(id => id !== shooter).map(id => {
+    const p = list.find(x => x.id === id); if (!p) return '';
+    return `<button type="button" onclick="setAst(${id})" class="p-1.5 rounded border text-xs text-left ${tempShot.ast === id ? 'bg-indigo-600 border-indigo-300 text-white' : 'bg-slate-900 border-slate-600'}"><b>#${esc(p.number)}</b><span class="block truncate text-[10px]">${esc(p.name)}</span></button>`;
+  }).join('') + `<button type="button" onclick="setAst(null)" class="p-1.5 rounded border text-xs ${tempShot.ast == null ? 'bg-slate-600 border-slate-300 text-white' : 'bg-slate-900 border-slate-600 text-slate-400'}">Sin asistencia</button>`;
+}
+function setAst(id) { tempShot.ast = id; renderAssist(); }
 function selectShotResult(res) {
-  tempShot.result = res; tempShot.isMade = res.startsWith('MADE'); tempShot.points = res.endsWith('3') ? 3 : 2;
+  tempShot.result = res; tempShot.isMade = res.startsWith('MADE'); tempShot.points = res.endsWith('3') ? 3 : 2; renderAssist();
   const v = tempShot.zone, opts = [['MADE_' + v, 'ANOTADO (+' + v + ')', 'emerald'], ['MISS_' + v, 'FALLADO (' + v + ' pts)', 'rose']];
   $('shot-result-options').innerHTML = opts.map(([id, l, c]) => `<button type="button" onclick="selectShotResult('${id}')" class="p-2.5 rounded-lg border bg-slate-900 text-xs font-bold ${id === res ? 'border-indigo-500 bg-indigo-950' : 'border-slate-700'}"><span class="text-${c}-400">${l}</span></button>`).join('');
 }
@@ -499,7 +515,8 @@ function updateModalFT() { $('modal-ft-summary').innerText = `TLs de la jugada: 
 function confirmShotRegistration() {
   const them = tempShot.team === 'them';
   const p = them ? (S.rPlayers.find(p => p.id === S.rSelected) || S.rPlayers[0]) : (S.players.find(p => p.id === S.selected) || S.players[0]);
-  S.events.push({ id: uid(), quarter: S.quarter, team: them ? 'Rival' : 'Mi Equipo', type: them ? 'RIVAL_FG' : 'SHOT', playerId: p.id, playerPid: p.pid, playerNumber: p.number, playerName: p.name,
+  const ap = tempShot.isMade && tempShot.ast ? (them ? S.rPlayers : S.players).find(x => x.id === tempShot.ast) : null;
+  S.events.push({ id: uid(), quarter: S.quarter, team: them ? 'Rival' : 'Mi Equipo', type: them ? 'RIVAL_FG' : 'SHOT', playerId: p.id, playerPid: p.pid, playerNumber: p.number, playerName: p.name, astId: ap ? ap.id : null, astPid: ap ? ap.pid : undefined, astNumber: ap ? ap.number : undefined, astName: ap ? ap.name : undefined,
     x: tempShot.x, y: tempShot.y, points: tempShot.points, isMade: tempShot.isMade, phase: tempShot.phase, ftMade: tempShot.ftMade, ftMissed: tempShot.ftMissed });
   closeShotModal(); updateUI();
 }
@@ -566,7 +583,7 @@ function openEdit(id) {
   let h = sel('ed-q', 'Cuarto', QUARTERS.map(q => opt(q, q, e.quarter)).join(''));
   if (isShot || isFT || isTO) h += sel('ed-p', 'Jugador', opt('', 'Sin jugador / Equipo', cur) + list.map(p => opt(p.id, `#${p.number} - ${p.name}`, cur)).join(''));
   if (isShot || isFT) h += sel('ed-res', 'Resultado', opt('1', 'Anotado', e.isMade ? '1' : '0') + opt('0', 'Fallado', e.isMade ? '1' : '0'));
-  if (isShot) h += sel('ed-pts', 'Valor del tiro', opt('2', '2 puntos', e.points) + opt('3', '3 puntos', e.points)) + sel('ed-phase', 'Momento de la ofensiva', phases)
+  if (isShot) h += sel('ed-pts', 'Valor del tiro', opt('2', '2 puntos', e.points) + opt('3', '3 puntos', e.points)) + sel('ed-ast', 'Asistió (si anotó)', opt('', 'Sin asistencia', e.astId == null ? '' : e.astId) + list.map(p => opt(p.id, `#${p.number} - ${p.name}`, e.astId == null ? '' : e.astId)).join('')) + sel('ed-phase', 'Momento de la ofensiva', phases)
     + `<div class="grid grid-cols-2 gap-2">${num('ed-ftm', 'TL anotados de la jugada', e.ftMade || 0)}${num('ed-ftx', 'TL fallados de la jugada', e.ftMissed || 0)}</div>`;
   if (isFT) h += sel('ed-origin', 'Origen del tiro libre', opt('shooting', 'Por jugada', e.origin === 'bonus' ? 'bonus' : 'shooting') + opt('bonus', 'Por bonus', e.origin === 'bonus' ? 'bonus' : 'shooting')) + sel('ed-phase', 'Momento (solo "por jugada")', phases);
   if (isTO) h += sel('ed-sit', 'Situación', (us ? TURNOVERS : TURNOVERS_R).map(t => opt(t, t, e.situation)).join(''));
@@ -586,6 +603,10 @@ function saveEdit() {
   }
   if (g('ed-res') !== undefined) e.isMade = g('ed-res') === '1';
   if (g('ed-pts') === '2' || g('ed-pts') === '3') e.points = +g('ed-pts');
+  if (g('ed-ast') !== undefined) {
+    const aid = g('ed-ast'), ap = aid === '' || !e.isMade ? null : ((e.team === 'Mi Equipo' ? S.players : S.rPlayers) || []).find(x => x.id === +aid);
+    e.astId = ap ? ap.id : null; e.astPid = ap ? ap.pid : undefined; e.astNumber = ap ? ap.number : undefined; e.astName = ap ? ap.name : undefined;
+  }
   if (g('ed-phase') !== undefined) { if (g('ed-phase')) e.phase = g('ed-phase'); else delete e.phase; }
   if (g('ed-ftm') !== undefined) { e.ftMade = Math.max(0, +g('ed-ftm') || 0); e.ftMissed = Math.max(0, +g('ed-ftx') || 0); }
   if (g('ed-origin') !== undefined) { e.origin = g('ed-origin'); if (e.origin === 'bonus') delete e.phase; }
@@ -593,7 +614,7 @@ function saveEdit() {
   closeEdit(); updateUI();
 }
 // ---------- Box score ----------
-const emptyAgg = () => ({ pts: 0, fgp: 0, fgm: 0, fga: 0, m2: 0, a2: 0, m3: 0, a3: 0, ftm: 0, fta: 0, to: 0, n: 0 });
+const emptyAgg = () => ({ pts: 0, fgp: 0, fgm: 0, fga: 0, m2: 0, a2: 0, m3: 0, a3: 0, ftm: 0, fta: 0, to: 0, ast: 0, n: 0 });
 function addEv(a, e) {
   a.n++;
   if (e.type === 'TURNOVER' || e.type === 'RIVAL_TO') { a.to++; return; }
@@ -609,7 +630,7 @@ function boxRow(num, name, a, cls, showTO) {
   return `<tr class="${cls || 'hover:bg-slate-700/50'}"><td class="p-2 font-bold text-indigo-300 whitespace-nowrap">${num}</td><td class="p-2 whitespace-nowrap">${name}</td><td class="p-2 text-right font-extrabold">${a.pts}</td>
     <td class="p-2 text-right whitespace-nowrap">${a.fgm}/${a.fga}</td><td class="p-2 text-right text-slate-400">${a.fga ? Math.round(a.fgm / a.fga * 100) + '%' : '-'}</td>
     <td class="p-2 text-right whitespace-nowrap">${a.m2}/${a.a2}</td><td class="p-2 text-right whitespace-nowrap">${a.m3}/${a.a3}</td><td class="p-2 text-right whitespace-nowrap">${a.ftm}/${a.fta}</td>
-    <td class="p-2 text-right font-semibold text-indigo-300">${ppiF(a.fgp, a.fga)}</td><td class="p-2 text-right">${a.to}</td></tr>`;
+    <td class="p-2 text-right font-semibold text-indigo-300">${ppiF(a.fgp, a.fga)}</td><td class="p-2 text-right">${a.ast}</td><td class="p-2 text-right">${a.to}</td></tr>`;
 }
 function boxTable(t) {
   const us = t === 'us', list = us ? S.players : S.rPlayers;
@@ -617,7 +638,8 @@ function boxTable(t) {
   const tot = emptyAgg(), rows = [];
   list.forEach(p => {
     const a = emptyAgg(); evs.filter(e => e.playerId === p.id).forEach(e => addEv(a, e));
-    if (a.n) { addAgg(tot, a); rows.push(boxRow('#' + esc(p.number), esc(p.name), a, '', us)); }
+    a.ast = evs.filter(e => e.astId === p.id && e.isMade).length;
+    if (a.n || a.ast) { addAgg(tot, a); rows.push(boxRow('#' + esc(p.number), esc(p.name), a, '', us)); }
   });
   const ua = emptyAgg(); evs.filter(e => e.playerId == null).forEach(e => addEv(ua, e));
   if (ua.n) { addAgg(tot, ua); rows.push(boxRow('—', '<span class="text-slate-400 italic">Sin jugador asignado</span>', ua, '', us)); }
@@ -625,8 +647,8 @@ function boxTable(t) {
   return `<div class="bg-slate-800 rounded-xl border border-slate-700 p-4 shadow-xl">
     <h3 class="text-sm font-bold mb-3 ${us ? 'text-indigo-400' : 'text-rose-400'} uppercase tracking-wide">${crestImg(crestOf(us ? 'us' : 'them', S), 'inline w-6 h-6 mr-2 align-middle')}${name}</h3>
     <div class="overflow-x-auto"><table class="w-full text-left text-xs text-slate-300">
-      <thead class="bg-slate-900/80 text-slate-400 uppercase font-semibold"><tr><th class="p-2">#</th><th class="p-2">Jugador</th><th class="p-2 text-right">PTS</th><th class="p-2 text-right">TC</th><th class="p-2 text-right">TC%</th><th class="p-2 text-right">2P</th><th class="p-2 text-right">3P</th><th class="p-2 text-right">TL</th><th class="p-2 text-right">PPI</th><th class="p-2 text-right">PÉR</th></tr></thead>
-      <tbody class="divide-y divide-slate-700">${rows.join('') || '<tr><td colspan="10" class="p-4 text-center text-slate-500">Sin registros todavía.</td></tr>'}</tbody>
+      <thead class="bg-slate-900/80 text-slate-400 uppercase font-semibold"><tr><th class="p-2">#</th><th class="p-2">Jugador</th><th class="p-2 text-right">PTS</th><th class="p-2 text-right">TC</th><th class="p-2 text-right">TC%</th><th class="p-2 text-right">2P</th><th class="p-2 text-right">3P</th><th class="p-2 text-right">TL</th><th class="p-2 text-right">PPI</th><th class="p-2 text-right">AST</th><th class="p-2 text-right">PÉR</th></tr></thead>
+      <tbody class="divide-y divide-slate-700">${rows.join('') || '<tr><td colspan="11" class="p-4 text-center text-slate-500">Sin registros todavía.</td></tr>'}</tbody>
       <tfoot>${boxRow('', '<b>TOTAL</b>', tot, 'bg-slate-900/80 font-bold border-t-2 border-slate-600', us)}</tfoot>
     </table></div></div>`;
 }
@@ -820,7 +842,7 @@ function playerDetail(t, p, evs) {
   </div>`;
 }
 function teamDetail(t) {
-  const map = playerStatsMap(t.id), tot = emptyAgg(), totPh = PHASES.map(() => ({ a: 0, m: 0, pts: 0 }));
+  const am = teamAssists(t.id), map = playerStatsMap(t.id), tot = emptyAgg(), totPh = PHASES.map(() => ({ a: 0, m: 0, pts: 0 }));
   const data = t.players.map(p => {
     const m = map[p.id], evs = m ? m.evs : [], a = aggOf(evs), ph = phaseOf(evs);
     addAgg(tot, a); ph.forEach((d, i) => { totPh[i].a += d.a; totPh[i].m += d.m; totPh[i].pts += d.pts; });
@@ -828,7 +850,7 @@ function teamDetail(t) {
   });
   const inp = 'bg-slate-800 border border-slate-600 rounded px-2 py-1 text-xs', td = 'p-2 text-right whitespace-nowrap';
   const roster = t.players.map((p, i) => `<div class="flex items-center gap-2 bg-slate-900/80 p-2 rounded border border-slate-700"><span class="text-xs text-slate-400 w-5">${i + 1}</span><input value="${esc(p.number)}" onchange="updTP('${t.id}','${p.id}','number',this.value)" class="w-14 ${inp} font-bold text-indigo-300 text-center"><input value="${esc(p.name)}" onchange="updTP('${t.id}','${p.id}','name',this.value)" class="flex-1 min-w-0 ${inp}"><button onclick="delTP('${t.id}','${p.id}')" class="text-rose-400 hover:text-rose-300"><i class="fa-solid fa-trash"></i></button></div>`).join('');
-  const sRows = data.map(d => `<tr onclick="selPlayer('${d.p.id}')" class="cursor-pointer ${tv.player === d.p.id ? 'bg-indigo-900/40' : 'hover:bg-slate-700/50'}"><td class="p-2 whitespace-nowrap"><b class="text-indigo-300">#${esc(d.p.number)}</b> ${esc(d.p.name)}</td><td class="${td}">${d.pj}</td><td class="${td} font-extrabold">${d.a.pts}</td><td class="${td}">${d.a.fgm}/${d.a.fga}</td><td class="${td}">${d.a.m2}/${d.a.a2}</td><td class="${td}">${d.a.m3}/${d.a.a3}</td><td class="${td}">${d.a.ftm}/${d.a.fta}</td><td class="${td} text-indigo-300 font-semibold">${ppiF(d.a.fgp, d.a.fga)}</td><td class="${td}">${efgF(d.a)}</td><td class="${td}">${d.a.to}</td></tr>`).join('');
+  const sRows = data.map(d => `<tr onclick="selPlayer('${d.p.id}')" class="cursor-pointer ${tv.player === d.p.id ? 'bg-indigo-900/40' : 'hover:bg-slate-700/50'}"><td class="p-2 whitespace-nowrap"><b class="text-indigo-300">#${esc(d.p.number)}</b> ${esc(d.p.name)}</td><td class="${td}">${d.pj}</td><td class="${td} font-extrabold">${d.a.pts}</td><td class="${td}">${d.a.fgm}/${d.a.fga}</td><td class="${td}">${d.a.m2}/${d.a.a2}</td><td class="${td}">${d.a.m3}/${d.a.a3}</td><td class="${td}">${d.a.ftm}/${d.a.fta}</td><td class="${td} text-indigo-300 font-semibold">${ppiF(d.a.fgp, d.a.fga)}</td><td class="${td}">${efgF(d.a)}</td><td class="${td}">${am[d.p.id] || 0}</td><td class="${td}">${d.a.to}</td></tr>`).join('');
   const pRows = data.map(d => `<tr onclick="selPlayer('${d.p.id}')" class="cursor-pointer ${tv.player === d.p.id ? 'bg-indigo-900/40' : 'hover:bg-slate-700/50'}"><td class="p-2 whitespace-nowrap"><b class="text-indigo-300">#${esc(d.p.number)}</b> ${esc(d.p.name)}</td>${d.ph.map(x => `<td class="${td}">${x.a ? `<b>${x.pts}</b> <span class="text-slate-400">(${x.m}/${x.a})</span>` : '<span class="text-slate-600">-</span>'}</td>`).join('')}</tr>`).join('');
   const gl = gamesForStats().filter(g => g.myTeamId === t.id || g.oppTeamId === t.id).map(g => { const sc = scores(g); return `<div class="flex justify-between gap-2 text-xs bg-slate-900/60 rounded p-2"><span class="text-slate-400">${esc(g.date || '')}${g === S ? ' · en curso' : ''}</span><span>${esc(g.myTeam || 'Mi Equipo')} <b>${sc.us}</b> - <b>${sc.them}</b> ${esc(g.opp || 'Rival')}</span></div>`; }).join('');
   const sel = t.players.find(p => p.id === tv.player);
@@ -841,9 +863,9 @@ function teamDetail(t) {
       <p class="text-[11px] text-slate-500 mt-2">Para usar este equipo en un partido, vinculalo desde la pestaña Partidos.</p>
     </div>
     <div class="${card}"><h3 class="text-sm font-bold mb-3"><i class="fa-solid fa-user text-indigo-400"></i> Estadísticas individuales <span class="text-slate-400 font-normal text-xs">· todos los partidos con este equipo vinculado</span></h3>
-      <div class="overflow-x-auto"><table class="w-full text-xs text-slate-300"><thead class="bg-slate-900/80 text-slate-400 uppercase font-semibold"><tr><th class="p-2 text-left">Jugador</th><th class="p-2 text-right">PJ</th><th class="p-2 text-right">PTS</th><th class="p-2 text-right">TC</th><th class="p-2 text-right">2P</th><th class="p-2 text-right">3P</th><th class="p-2 text-right">TL</th><th class="p-2 text-right">PPI</th><th class="p-2 text-right">eFG%</th><th class="p-2 text-right">PÉR</th></tr></thead>
-      <tbody class="divide-y divide-slate-700">${sRows || '<tr><td colspan="10" class="p-4 text-center text-slate-500">Sin jugadores.</td></tr>'}</tbody>
-      <tfoot><tr class="bg-slate-900/80 font-bold border-t-2 border-slate-600"><td class="p-2">TOTAL</td><td class="${td}">-</td><td class="${td}">${tot.pts}</td><td class="${td}">${tot.fgm}/${tot.fga}</td><td class="${td}">${tot.m2}/${tot.a2}</td><td class="${td}">${tot.m3}/${tot.a3}</td><td class="${td}">${tot.ftm}/${tot.fta}</td><td class="${td}">${ppiF(tot.fgp, tot.fga)}</td><td class="${td}">${efgF(tot)}</td><td class="${td}">${tot.to}</td></tr></tfoot></table></div>
+      <div class="overflow-x-auto"><table class="w-full text-xs text-slate-300"><thead class="bg-slate-900/80 text-slate-400 uppercase font-semibold"><tr><th class="p-2 text-left">Jugador</th><th class="p-2 text-right">PJ</th><th class="p-2 text-right">PTS</th><th class="p-2 text-right">TC</th><th class="p-2 text-right">2P</th><th class="p-2 text-right">3P</th><th class="p-2 text-right">TL</th><th class="p-2 text-right">PPI</th><th class="p-2 text-right">eFG%</th><th class="p-2 text-right">AST</th><th class="p-2 text-right">PÉR</th></tr></thead>
+      <tbody class="divide-y divide-slate-700">${sRows || '<tr><td colspan="11" class="p-4 text-center text-slate-500">Sin jugadores.</td></tr>'}</tbody>
+      <tfoot><tr class="bg-slate-900/80 font-bold border-t-2 border-slate-600"><td class="p-2">TOTAL</td><td class="${td}">-</td><td class="${td}">${tot.pts}</td><td class="${td}">${tot.fgm}/${tot.fga}</td><td class="${td}">${tot.m2}/${tot.a2}</td><td class="${td}">${tot.m3}/${tot.a3}</td><td class="${td}">${tot.ftm}/${tot.fta}</td><td class="${td}">${ppiF(tot.fgp, tot.fga)}</td><td class="${td}">${efgF(tot)}</td><td class="${td}">${Object.values(am).reduce((a, b) => a + b, 0)}</td><td class="${td}">${tot.to}</td></tr></tfoot></table></div>
       <button onclick="exportPlayersPDF('${t.id}')" class="mt-3 bg-rose-600 hover:bg-rose-500 font-bold text-xs px-4 py-2 rounded-lg"><i class="fa-solid fa-file-pdf"></i> PDF de jugadores del equipo</button>
       <p class="text-[11px] text-slate-500 mt-2">Tocá un jugador para ver su detalle y su mapa de tiro. Solo cuentan los partidos jugados con el equipo vinculado desde Partidos.</p>
     </div>
@@ -852,6 +874,7 @@ function teamDetail(t) {
       <tbody class="divide-y divide-slate-700">${pRows}</tbody>
       <tfoot><tr class="bg-slate-900/80 font-bold border-t-2 border-slate-600"><td class="p-2">TOTAL</td>${totPh.map(x => `<td class="${td}">${x.a ? `${x.pts} <span class="text-slate-400 font-normal">(${x.m}/${x.a})</span>` : '-'}</td>`).join('')}</tr></tfoot></table></div>
     </div>
+    <div class="${card}"><h3 class="text-sm font-bold mb-3"><i class="fa-solid fa-diagram-project text-indigo-400"></i> Conexiones del equipo <span class="text-slate-400 font-normal text-xs">· asistente → anotador, todos los partidos</span></h3>${connHTML(teamConnData(t))}</div>
     ${sel ? playerDetail(t, sel, data.find(d => d.p.id === sel.id).evs) : ''}
     <div class="${card}"><h3 class="text-sm font-bold mb-3"><i class="fa-solid fa-box-archive text-emerald-400"></i> Partidos de ${esc(t.name)}</h3><div class="space-y-1.5">${gl || '<p class="text-xs text-slate-500">Todavía no hay partidos con este equipo vinculado.</p>'}</div></div>`;
 }
@@ -996,7 +1019,7 @@ async function deliverFile(blob, name, type) {
 }
 const exportName = (st, ext, suf = '') => `${(st.myTeam || 'MiEquipo')}_vs_${(st.opp || 'Rival')}_${st.date || today()}${suf}.${ext}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.-]+/g, '_');
 function evDetail(e) {
-  if (e.type === 'SHOT' || e.type === 'RIVAL_FG') return `${e.points}pt ${e.isMade ? 'anotado' : 'fallado'}${e.ftMade || e.ftMissed ? ` (TL ${e.ftMade}/${e.ftMade + e.ftMissed})` : ''}`;
+  if (e.type === 'SHOT' || e.type === 'RIVAL_FG') return `${e.points}pt ${e.isMade ? 'anotado' : 'fallado'}${e.ftMade || e.ftMissed ? ` (TL ${e.ftMade}/${e.ftMade + e.ftMissed})` : ''}${e.isMade && e.astName ? ' · asist. ' + e.astName : ''}`;
   if (e.type === 'RIVAL_FT' || e.type === 'FT') return `Tiro libre (${e.origin === 'bonus' ? 'Bonus' : 'Por jugada'})`;
   if (e.type === 'TURNOVER' || e.type === 'RIVAL_TO') return 'Pérdida: ' + e.situation;
   return e.description || '';
@@ -1004,8 +1027,8 @@ function evDetail(e) {
 function boxData(st, us) {
   const list = (us ? st.players : st.rPlayers) || [], tot = emptyAgg(), rows = [];
   const evs = st.events.filter(e => us ? (e.type === 'SHOT' || e.type === 'TURNOVER' || e.type === 'FT') : (e.type === 'RIVAL_FG' || e.type === 'RIVAL_FT' || e.type === 'RIVAL_TO'));
-  const line = (n, name, a) => [n, name, a.pts, `${a.fgm}/${a.fga}`, a.fga ? Math.round(a.fgm / a.fga * 100) + '%' : '-', `${a.m2}/${a.a2}`, `${a.m3}/${a.a3}`, `${a.ftm}/${a.fta}`, ppiF(a.fgp, a.fga), a.to];
-  list.forEach(p => { const a = emptyAgg(); evs.filter(e => e.playerId === p.id).forEach(e => addEv(a, e)); if (a.n) { addAgg(tot, a); rows.push(line('#' + p.number, p.name, a)); } });
+  const line = (n, name, a) => [n, name, a.pts, `${a.fgm}/${a.fga}`, a.fga ? Math.round(a.fgm / a.fga * 100) + '%' : '-', `${a.m2}/${a.a2}`, `${a.m3}/${a.a3}`, `${a.ftm}/${a.fta}`, ppiF(a.fgp, a.fga), a.ast, a.to];
+  list.forEach(p => { const a = emptyAgg(); evs.filter(e => e.playerId === p.id).forEach(e => addEv(a, e)); a.ast = evs.filter(e => e.astId === p.id && e.isMade).length; if (a.n || a.ast) { addAgg(tot, a); rows.push(line('#' + p.number, p.name, a)); } });
   const ua = emptyAgg(); evs.filter(e => e.playerId == null).forEach(e => addEv(ua, e));
   if (ua.n) { addAgg(tot, ua); rows.push(line('-', 'Sin jugador asignado', ua)); }
   return { body: rows, foot: line('', 'TOTAL', tot) };
@@ -1016,7 +1039,7 @@ function buildReport(st, period) {
   const ev = H1 ? st.events.filter(e => e.quarter === 'Q1' || e.quarter === 'Q2') : st.events, sx = { ...st, events: ev }, sc = scores(sx);
   const qs = QUARTERS.filter(q => H1 ? (q === 'Q1' || q === 'Q2') : (q !== 'OT' || ev.some(e => e.quarter === 'OT')));
   const qsc = qs.map(q => scores({ events: ev.filter(e => e.quarter === q) }));
-  const BOXH = ['#', 'Jugador', 'PTS', 'TC', 'TC%', '2P', '3P', 'TL', 'PPI', 'PÉR'];
+  const BOXH = ['#', 'Jugador', 'PTS', 'TC', 'TC%', '2P', '3P', 'TL', 'PPI', 'AST', 'PÉR'];
   const bu = boxData(sx, true), br = boxData(sx, false), PU = phaseTotals(ev, 'SHOT'), PR = phaseTotals(ev, 'RIVAL_FG');
   const TY = { us: ['SHOT', 'FT', 'TURNOVER'], them: ['RIVAL_FG', 'RIVAL_FT', 'RIVAL_TO'] };
   const teamAgg = us => { const a = emptyAgg(); ev.filter(e => TY[us ? 'us' : 'them'].includes(e.type)).forEach(e => addEv(a, e)); return a; };
@@ -1087,7 +1110,7 @@ function buildReport(st, period) {
   if (SR[0]) foda.A.push(`${SR[0].p.name}: ${SR[0].a.pts} pts (TC ${SR[0].a.fgm}/${SR[0].a.fga})`);
   if (bR) foda.A.push(`Ataque rival más efectivo: ${bR.ph} (${f1(bR.ppi)} PPI)`);
   if (zR) foda.A.push(`Zona más efectiva del rival: ${zR.l} (${zR.m}/${zR.a})`);
-  const D = { ev, qs, qsc, AU, AR, PU, PR, SU, SR, cmp, keys, foda, zs, sc, pU, pR, TA, TB };
+  const D = { conn: { us: connData(ev.filter(e => e.type === 'SHOT'), e => e.astId, e => e.playerId, slotLabel(st.players)), them: connData(ev.filter(e => e.type === 'RIVAL_FG'), e => e.astId, e => e.playerId, slotLabel(st.rPlayers)) }, ev, qs, qsc, AU, AR, PU, PR, SU, SR, cmp, keys, foda, zs, sc, pU, pR, TA, TB };
   const sections = [
     { title: 'Resumen rápido', head: ['', my, opp], body: summary },
     { title: 'Marcador por cuarto', head: ['Equipo', ...qs, 'Total'], body: [[my, ...qsc.map(x => x.us), sc.us], [opp, ...qsc.map(x => x.them), sc.them]] },
@@ -1120,6 +1143,60 @@ async function exportXLSX(st) {
   const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
   await deliverFile(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), exportName(st, 'xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }
+// ---------- Conexiones (asistente → anotador) ----------
+const CPAL = ['#6366f1', '#f43f5e', '#10b981', '#f59e0b', '#06b6d4', '#a855f7', '#84cc16', '#fb7185', '#14b8a6', '#eab308', '#3b82f6', '#f97316'];
+let connTeam = 'us';
+const slotLabel = list => (k, e, role) => { const p = (list || []).find(x => x.id === k); return p ? { num: p.number, name: p.name } : role === 'a' ? { num: e.astNumber, name: e.astName } : { num: e.playerNumber, name: e.playerName }; };
+function connData(evs, keyA, keyB, labelOf) {
+  const nodes = {}, links = {}; let made = 0, assisted = 0;
+  const nd = (k, l) => nodes[k] || (nodes[k] = { key: k, num: l.num, name: l.name, tag: `#${l.num} ${String(l.name || '').slice(0, 11)}`, given: 0, got: 0 });
+  evs.forEach(e => {
+    if (!e.isMade) return; made++;
+    const a = keyA(e), b = keyB(e); if (a == null || b == null || a === b) return;
+    assisted++; nd(a, labelOf(a, e, 'a')).given++; nd(b, labelOf(b, e, 'b')).got++;
+    const id = a + '>' + b, l = links[id] || (links[id] = { a, b, n: 0, pts: 0 }); l.n++; l.pts += e.points;
+  });
+  return { nodes: Object.values(nodes).sort((x, y) => (y.given + y.got) - (x.given + x.got)), links: Object.values(links).sort((x, y) => y.n - x.n || y.pts - x.pts), made, assisted };
+}
+function teamConnEvents(tid) {
+  const out = [];
+  gamesForStats().forEach(g => (g.events || []).forEach(e => { const id = e.type === 'SHOT' ? g.myTeamId : e.type === 'RIVAL_FG' ? g.oppTeamId : null; if (id === tid) out.push(e); }));
+  return out;
+}
+function teamAssists(tid) { const m = {}; teamConnEvents(tid).forEach(e => { if (e.isMade && e.astPid) m[e.astPid] = (m[e.astPid] || 0) + 1; }); return m; }
+function teamConnData(t) {
+  const lab = (k, e, role) => { const p = t.players.find(x => x.id === k); return p ? { num: p.number, name: p.name } : role === 'a' ? { num: e.astNumber, name: e.astName } : { num: e.playerNumber, name: e.playerName }; };
+  return connData(teamConnEvents(t.id), e => e.astPid, e => e.playerPid, lab);
+}
+function connSVG(cd) {
+  const N = cd.nodes.length; if (!N) return '';
+  const cx = 250, cy = 215, R = 140, pos = {}, col = {}, mx = Math.max(...cd.links.map(l => l.n));
+  cd.nodes.forEach((n, i) => { const t = -Math.PI / 2 + 2 * Math.PI * i / N; pos[n.key] = { x: cx + R * Math.cos(t), y: cy + R * Math.sin(t), t }; col[n.key] = CPAL[i % CPAL.length]; });
+  const arcs = cd.links.slice().reverse().map(l => {
+    const A = pos[l.a], B = pos[l.b], t = 0.86, u = 1 - t, mxp = u * u * A.x + 2 * u * t * cx + t * t * B.x, myp = u * u * A.y + 2 * u * t * cy + t * t * B.y;
+    return `<g><title>${esc(cd.nodes.find(x => x.key === l.a).tag)} → ${esc(cd.nodes.find(x => x.key === l.b).tag)}: ${l.n} asistencia(s), ${l.pts} pts</title><path d="M${A.x.toFixed(1)} ${A.y.toFixed(1)} Q${cx} ${cy} ${B.x.toFixed(1)} ${B.y.toFixed(1)}" fill="none" stroke="${col[l.a]}" stroke-opacity=".7" stroke-width="${(1.5 + l.n / mx * 9).toFixed(1)}" stroke-linecap="round"/><circle cx="${mxp.toFixed(1)}" cy="${myp.toFixed(1)}" r="${(2 + l.n / mx * 3).toFixed(1)}" fill="#f8fafc"/></g>`;
+  }).join('');
+  const dots = cd.nodes.map(n => {
+    const p = pos[n.key], r = 9 + Math.min(9, (n.given + n.got) * 1.2), lx = cx + (R + r + 6) * Math.cos(p.t), ly = cy + (R + r + 6) * Math.sin(p.t) + 3, c = Math.cos(p.t);
+    return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r.toFixed(1)}" fill="#0f172a" stroke="${col[n.key]}" stroke-width="3"/><text x="${p.x.toFixed(1)}" y="${(p.y + 3.5).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#f8fafc">${esc(n.num)}</text><text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${c > 0.25 ? 'start' : c < -0.25 ? 'end' : 'middle'}" font-size="11" fill="#cbd5e1">${esc(n.tag)}</text>`;
+  }).join('');
+  return `<svg viewBox="0 0 500 440" class="w-full max-w-xl mx-auto">${arcs}${dots}</svg>`;
+}
+function connHTML(cd) {
+  if (!cd.links.length) return '<p class="text-xs text-slate-500">Todavía no hay asistencias registradas. Al anotar un tiro, elegí quién asistió.</p>';
+  const lead = key => cd.nodes.slice().sort((x, y) => y[key] - x[key])[0], ga = lead('given'), gr = lead('got'), tag = k => cd.nodes.find(x => x.key === k).tag;
+  return `<p class="text-xs text-slate-400 mb-2">${cd.assisted} de ${cd.made} canastas asistidas (${cd.made ? Math.round(cd.assisted / cd.made * 100) : 0}%) · Más asistencias: <b class="text-slate-200">${esc(ga.tag)}</b> (${ga.given}) · Más asistido: <b class="text-slate-200">${esc(gr.tag)}</b> (${gr.got})</p>${connSVG(cd)}
+    <div class="overflow-x-auto mt-3"><table class="w-full text-xs text-slate-300"><thead class="bg-slate-900/80 text-slate-400 uppercase font-semibold"><tr><th class="p-2 text-left">Mayores conexiones</th><th class="p-2 text-right">Asist.</th><th class="p-2 text-right">Puntos</th></tr></thead><tbody class="divide-y divide-slate-700">
+    ${cd.links.slice(0, 8).map(l => `<tr><td class="p-2">${esc(tag(l.a))} <span class="text-slate-500">→</span> ${esc(tag(l.b))}</td><td class="p-2 text-right font-bold">${l.n}</td><td class="p-2 text-right">${l.pts}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function setConnTeam(t) { connTeam = t; renderConn(); }
+function renderConn() {
+  const us = connTeam === 'us', cd = connData(S.events.filter(e => e.type === (us ? 'SHOT' : 'RIVAL_FG')), e => e.astId, e => e.playerId, slotLabel(us ? S.players : S.rPlayers));
+  $('tab-conn').innerHTML = `<div class="bg-slate-800 rounded-xl border border-slate-700 p-4 shadow-xl"><div class="flex flex-wrap items-center justify-between gap-2 mb-3"><h3 class="text-sm font-bold"><i class="fa-solid fa-diagram-project text-indigo-400"></i> Conexiones · asistente → anotador</h3>
+    <div class="flex gap-1">${['us', 'them'].map(t => `<button onclick="setConnTeam('${t}')" class="px-3 py-1.5 rounded border text-xs font-bold ${t === connTeam ? 'bg-indigo-600 border-indigo-300' : 'bg-slate-900 border-slate-600 text-slate-300'}">${esc(t === 'us' ? (S.myTeam || 'Mi Equipo') : (S.opp || 'Rival'))}</button>`).join('')}</div></div>
+    ${connHTML(cd)}<p class="text-[11px] text-slate-500 mt-3">Cada arco va del jugador que asiste al que anota; el grosor indica cuántas veces. Los círculos más grandes participan en más jugadas. Partido en curso.</p></div>`;
+}
+
 // ---------- Zonas de tiro ----------
 const ZONES = [['rim', 'Aro', 250, 78], ['paint', 'Pintura', 250, 150], ['midL', 'Media izq.', 95, 150], ['midR', 'Media der.', 405, 150], ['midC', 'Media centro', 250, 258], ['w3L', 'Triple izq.', 70, 390], ['top3', 'Triple frente', 250, 372], ['w3R', 'Triple der.', 430, 390]];
 function zoneOf(e) {
@@ -1166,6 +1243,24 @@ function drawCourt(doc, x0, y0, w, shots, square, rad) {
     if (square) doc.rect(px - r, py - r, 2 * r, 2 * r, 'F'); else doc.circle(px, py, r, 'F');
   });
   return h;
+}
+function drawConn(doc, cd, cx, cy, R) {
+  const N = cd.nodes.length; if (!N) return;
+  const hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), pos = {}, mx = Math.max(...cd.links.map(l => l.n));
+  cd.nodes.forEach((n, i) => { const t = -Math.PI / 2 + 2 * Math.PI * i / N; pos[n.key] = { x: cx + R * Math.cos(t), y: cy + R * Math.sin(t), t, c: hx(CPAL[i % CPAL.length]) }; });
+  cd.links.slice().reverse().forEach(l => {
+    const A = pos[l.a], B = pos[l.b], q = t => { const u = 1 - t; return [u * u * A.x + 2 * u * t * cx + t * t * B.x, u * u * A.y + 2 * u * t * cy + t * t * B.y]; };
+    doc.setDrawColor(...A.c); doc.setLineWidth(0.4 + l.n / mx * 2.4); let [px, py] = [A.x, A.y];
+    for (let s = 1; s <= 16; s++) { const [x, y] = q(s / 16); doc.line(px, py, x, y); px = x; py = y; }
+    doc.setFillColor(248, 250, 252); doc.circle(...q(0.86), 0.7 + l.n / mx, 'F');
+  });
+  cd.nodes.forEach(n => {
+    const p = pos[n.key], r = 2.6 + Math.min(2.4, (n.given + n.got) * 0.3), c = Math.cos(p.t);
+    doc.setFillColor(30, 41, 59); doc.setDrawColor(...p.c); doc.setLineWidth(0.7); doc.circle(p.x, p.y, r, 'FD');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(5.5); doc.setTextColor(255, 255, 255); doc.text(String(n.num), p.x, p.y + 0.8, { align: 'center' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5); doc.setTextColor(30, 41, 59);
+    doc.text(n.tag, cx + (R + r + 1.5) * c, cy + (R + r + 1.5) * Math.sin(p.t) + 1, { align: c > 0.25 ? 'left' : c < -0.25 ? 'right' : 'center' });
+  });
 }
 function drawChips(doc, x0, y0, w, z) {
   const k = w / 500;
@@ -1303,6 +1398,18 @@ async function exportPDF(st, period) {
     doc.setDrawColor(226, 232, 240); doc.setLineWidth(0.2); doc.line(M, k.y + 10.5, W - M, k.y + 10.5); k.y += 12;
   });
   k.y += 3; sub('Qué dicen los datos'); r.insights.filter(t => /Ataque|ventaja/.test(t)).forEach(t => { ensure(10); k.y = para('• ' + t, M + 1, k.y + 3, CW - 2, 8.5, NAVY) - 1.2; });
+  // conexiones
+  if (D.conn.us.links.length || D.conn.them.links.length) {
+    ensure(115); sec('Conexiones: asistente → anotador'); const cwid = (CW - 6) / 2, cy0 = k.y + 37;
+    [[r.my, D.conn.us, M + cwid / 2, CU], [r.opp, D.conn.them, M + cwid + 6 + cwid / 2, CR]].forEach(([n, cd, cx, col]) => { font(9.5, 1, col); doc.text(n, cx, k.y + 3, { align: 'center' }); drawConn(doc, cd, cx, cy0, 21); });
+    k.y += 74; let fin = k.y;
+    [[D.conn.us, M, CU], [D.conn.them, M + cwid + 6, CR]].forEach(([cd, x, col]) => {
+      const tg = key => cd.nodes.find(q => q.key === key).tag, rws = cd.links.slice(0, 5).map(l => [`${tg(l.a)} → ${tg(l.b)}`, l.n, l.pts]);
+      doc.autoTable({ startY: k.y, head: [['Conexión', 'Asist.', 'Pts']], body: rws.length ? rws : [['Sin asistencias', '-', '-']], theme: 'grid', styles: { fontSize: 7.5, cellPadding: 1.2, lineColor: [226, 232, 240], textColor: NAVY }, headStyles: { fillColor: col, textColor: 255 }, margin: { top: 22, left: x, right: W - (x + cwid) }, tableWidth: cwid });
+      fin = Math.max(fin, doc.lastAutoTable.finalY);
+    });
+    k.y = fin + 6;
+  }
   // mapas
   ensure(205); sec('Mapa de tiro'); const mw = (CW - 6) / 2, mh = mw * 0.94;
   [[r.my, 'SHOT', CU, false, D.zs.us], [r.opp, 'RIVAL_FG', CR, true, D.zs.them]].forEach(([n, type, col, sq, z]) => {
@@ -1338,7 +1445,7 @@ async function exportPlayersPDF(tid, onlyPid) {
   const J = window.jspdf;
   if (!J || !J.jsPDF) { alert('No se pudo cargar la librería de PDF. Abrí la app con internet una vez y probá de nuevo.'); return; }
   const doc = new J.jsPDF({ unit: 'mm', format: 'a4' }), k = pdfKit(doc), { W, M, CW, NAVY, CU, GREY, font, crest, sec, para, tbl, ensure } = k, src = safeCrest(t.crest);
-  const map = playerStatsMap(tid), gm = gamesForStats().filter(g => g.myTeamId === tid || g.oppTeamId === tid && true);
+  const am = teamAssists(tid), map = playerStatsMap(tid), gm = gamesForStats().filter(g => g.myTeamId === tid || g.oppTeamId === tid && true);
   const rows = t.players.map(p => { const m = map[p.id], evs = m ? m.evs : []; return { p, evs, a: aggOf(evs), ph: phaseOf(evs), pj: m ? m.games.size : 0 }; });
   const act = rows.filter(d => d.a.n > 0 && (!onlyPid || d.p.id === onlyPid));
   if (!act.length) { alert('Todavía no hay estadísticas de este equipo. Vinculalo a un partido desde Partidos y cargá eventos.'); return; }
@@ -1352,8 +1459,8 @@ async function exportPlayersPDF(tid, onlyPid) {
     font(8.5, 0, [148, 163, 184]); doc.text('Generado con CourtStats PRO · ' + fmtDate(today()), W / 2, 276, { align: 'center' });
     k.newPage(); sec('Plantel · estadísticas acumuladas');
     const tot = emptyAgg(); rows.forEach(d => addAgg(tot, d.a));
-    tbl(['Jugador', 'PJ', 'PTS', 'TC', '2P', '3P', 'TL', 'PPI', 'eFG%', 'PÉR'], rows.filter(d => d.a.n).map(d => [`#${d.p.number} ${d.p.name}`, d.pj, d.a.pts, `${d.a.fgm}/${d.a.fga}`, `${d.a.m2}/${d.a.a2}`, `${d.a.m3}/${d.a.a3}`, `${d.a.ftm}/${d.a.fta}`, ppiF(d.a.fgp, d.a.fga), efgF(d.a), d.a.to]),
-      ['TOTAL', '', tot.pts, `${tot.fgm}/${tot.fga}`, `${tot.m2}/${tot.a2}`, `${tot.m3}/${tot.a3}`, `${tot.ftm}/${tot.fta}`, ppiF(tot.fgp, tot.fga), efgF(tot), tot.to], CU);
+    tbl(['Jugador', 'PJ', 'PTS', 'TC', '2P', '3P', 'TL', 'PPI', 'eFG%', 'AST', 'PÉR'], rows.filter(d => d.a.n).map(d => [`#${d.p.number} ${d.p.name}`, d.pj, d.a.pts, `${d.a.fgm}/${d.a.fga}`, `${d.a.m2}/${d.a.a2}`, `${d.a.m3}/${d.a.a3}`, `${d.a.ftm}/${d.a.fta}`, ppiF(d.a.fgp, d.a.fga), efgF(d.a), am[d.p.id] || 0, d.a.to]),
+      ['TOTAL', '', tot.pts, `${tot.fgm}/${tot.fga}`, `${tot.m2}/${tot.a2}`, `${tot.m3}/${tot.a3}`, `${tot.ftm}/${tot.fta}`, ppiF(tot.fgp, tot.fga), efgF(tot), Object.values(am).reduce((a, b) => a + b, 0), tot.to], CU);
     sec('Puntos por momento de la ofensiva'); const tp = PHASES.map(() => ({ a: 0, m: 0, pts: 0 }));
     rows.forEach(d => d.ph.forEach((x, i) => { tp[i].a += x.a; tp[i].m += x.m; tp[i].pts += x.pts; }));
     tbl(['Jugador', ...PHASES], rows.filter(d => d.a.n).map(d => [`#${d.p.number} ${d.p.name}`, ...d.ph.map(x => x.a ? `${x.pts} (${x.m}/${x.a})` : '-')]), ['TOTAL', ...tp.map(x => x.a ? `${x.pts} (${x.m}/${x.a})` : '-')], NAVY);
@@ -1370,7 +1477,7 @@ async function exportPlayersPDF(tid, onlyPid) {
     const by = onlyPid ? 22 : 22 + (i % 2) * BH;
     doc.setFillColor(...NAVY); doc.rect(M, by, CW, 9, 'F'); font(11, 1, [255, 255, 255]); doc.text(`#${d.p.number}  ${d.p.name}`, M + 3, by + 6.2);
     font(8, 0, [203, 213, 225]); doc.text(`${d.pj} partido(s) · ${t.name}`, W - M - 3, by + 6, { align: 'right' });
-    const kp = [['PTS', d.a.pts], ['TC', `${d.a.fgm}/${d.a.fga}`], ['eFG%', efgF(d.a)], ['PPI', ppiF(d.a.fgp, d.a.fga)], ['TL', `${d.a.ftm}/${d.a.fta}`], ['PÉR', d.a.to]], kw = (CW - 10) / 6;
+    const kp = [['PTS', d.a.pts], ['TC', `${d.a.fgm}/${d.a.fga}`], ['eFG%', efgF(d.a)], ['PPI', ppiF(d.a.fgp, d.a.fga)], ['TL', `${d.a.ftm}/${d.a.fta}`], ['AST', am[d.p.id] || 0], ['PÉR', d.a.to]], kw = (CW - 12) / 7;
     kp.forEach(([l, v], j) => { const x = M + j * (kw + 2); doc.setFillColor(248, 250, 252); doc.roundedRect(x, by + 12, kw, 14, 1.5, 1.5, 'F'); font(7, 0, GREY); doc.text(l, x + kw / 2, by + 16.5, { align: 'center' }); font(12, 1); doc.text(String(v), x + kw / 2, by + 23.2, { align: 'center' }); });
     doc.autoTable({ startY: by + 30, head: [['Momento', 'Int.', 'Acier.', 'Pts', 'PPI', 'TL']], body: PHASES.map((ph, j) => { const x = d.ph[j]; return [ph, x.a, x.m, x.pts, x.a ? f1(x.ppi) : '-', x.fa ? `${x.fm}/${x.fa}` : '-']; }),
       theme: 'grid', styles: { fontSize: 7.5, cellPadding: 1.1, lineColor: [226, 232, 240], textColor: NAVY }, headStyles: { fillColor: NAVY, textColor: 255 }, margin: { top: 22, left: M, right: W - (M + 94) }, tableWidth: 94 });
@@ -1391,7 +1498,7 @@ const efgN2 = a => a.fga ? (a.fgm + 0.5 * a.m3) / a.fga : 0;
 
 // ---------- Versión, migraciones y respaldo ----------
 // Al publicar una mejora: subir APP_VERSION aquí y VERSION en sw.js.
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 // SCHEMA: versión del formato de los datos guardados. Si un cambio futuro altera ese formato,
 // se sube SCHEMA y se agrega en MIGRATIONS[n] una función que convierte los datos viejos.
 const SCHEMA = 1, LS_SCHEMA = 'courtstats_schema', LS_BACKUP = 'courtstats_lastbackup';
